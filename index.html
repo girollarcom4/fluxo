@@ -1113,9 +1113,9 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-info]");
 /* site próprio: o que a equipe publica fica num serviço do Google, e a página busca ao abrir */
 const API="https://script.google.com/macros/s/AKfycbz9KyTtr7K-fyAM6ifoCfuAbrQp8wNhiquKRG54U5GfapcwLbJhn3GZJK-SK3JGcu5Vcw/exec",NO_SITE=!window.claude&&API.startsWith("http");
 let senha="";
-const dataMax=o=>Object.values(o.blocos).reduce((m,b)=>b.d>m?b.d:m,"");
 function aplicarRemoto(d){
-  if(d.tabelas&&d.tabelas.obras)Object.entries(d.tabelas.obras).forEach(([id,o])=>{if(!TAB.obras[id]||dataMax(o)>=dataMax(TAB.obras[id]))TAB.obras[id]=o}); // vale a tabela de data mais nova
+  if(d.tabelas&&d.tabelas.obras)Object.entries(d.tabelas.obras).forEach(([id,o])=>{const t=TAB.obras[id]=TAB.obras[id]||{blocos:{}};
+    Object.entries(o.blocos).forEach(([b,x])=>{if(!t.blocos[b]||x.d>=t.blocos[b].d)t.blocos[b]=x})}); // bloco a bloco: vale a tabela de data mais nova
   if(d.cond&&Array.isArray(d.cond.empreendimentos)&&d.cond.empreendimentos.length&&!condEdit)CONF=d.cond;
 }
 async function carregarRemoto(){
