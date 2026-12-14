@@ -1150,7 +1150,8 @@ async function entrar(s,digitada){
 if(NO_SITE){
   $("equipe").hidden=false;
   $("eqBtn").onclick=()=>{$("eqForm").hidden=!$("eqForm").hidden;if(!$("eqForm").hidden)$("eqSenha").focus()};
-  $("eqForm").onsubmit=async ev=>{ev.preventDefault();try{const nome=await entrar($("eqSenha").value,true);$("eqSenha").value="";toast("Acesso liberado"+(nome?" para "+nome:"")+": os botões estão no topo");window.scrollTo({top:0,behavior:"smooth"})}catch(e){toast(e.message)}};
+  let entrando=false; // Enter duas vezes geraria duas linhas no registro
+  $("eqForm").onsubmit=async ev=>{ev.preventDefault();if(entrando)return;entrando=true;try{const nome=await entrar($("eqSenha").value,true);$("eqSenha").value="";toast("Acesso liberado"+(nome?" para "+nome:"")+": os botões estão no topo");window.scrollTo({top:0,behavior:"smooth"})}catch(e){toast(e.message)}entrando=false};
   let s="";try{s=sessionStorage.getItem("fluxo-equipe")||""}catch(e){}
   if(s)entrar(s).catch(()=>{});
 }
