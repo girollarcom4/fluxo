@@ -924,7 +924,7 @@ function renderCond(){
   <div class="f wide"><label class="small">Observação para o corretor</label><input ${ed?"":"readonly"} data-ci="${i}" data-ck="obs" value="${esc(e.obs)}"></div></div></div>`).join("");
   if(ed){$("cAdd").onclick=()=>{condDraft.empreendimentos.push({id:"e"+Date.now().toString(36),nome:"Novo empreendimento",risco:.3,maxMensais:60,maxReforcos:5,entrega:iso(addMonths(today(),24)),sinalMin:0,obraBase:iso(today()).slice(0,7),obraPct:0,obraMes:.02,obs:""});renderCond()};
     $("cCancel").onclick=()=>{condEdit=false;condDraft=null;renderCond()};
-    $("cSave").onclick=async()=>{if(NO_SITE){try{await enviar({cond:condDraft});CONF=condDraft;condEdit=false;condDraft=null;fillEmp();renderCond();render();toast("Condições publicadas para os corretores")}catch(e){toast(e.message)}return}if(!db){toast("Abra logado no claude.ai para salvar");return}try{await db.doc("config/condicoes").set(JSON.parse(JSON.stringify(condDraft)));CONF=condDraft;condEdit=false;condDraft=null;fillEmp();renderCond();render();toast("Condições salvas")}catch(e){toast("Não foi possível salvar as condições")}}}
+    $("cSave").onclick=async()=>{if(NO_SITE){try{await enviar({cond:condDraft,detalhe:resumoCond(condDraft)});CONF=condDraft;condEdit=false;condDraft=null;fillEmp();renderCond();render();toast("Condições publicadas para os corretores")}catch(e){toast(e.message)}return}if(!db){toast("Abra logado no claude.ai para salvar");return}try{await db.doc("config/condicoes").set(JSON.parse(JSON.stringify(condDraft)));CONF=condDraft;condEdit=false;condDraft=null;fillEmp();renderCond();render();toast("Condições salvas")}catch(e){toast("Não foi possível salvar as condições")}}}
   else $("cEdit").onclick=()=>{condEdit=true;condDraft=JSON.parse(JSON.stringify(CONF));renderCond()};
 }
 $("condOut").addEventListener("input",ev=>{if(!condDraft)return;const t=ev.target;
@@ -1044,7 +1044,7 @@ function pageHtml(t){
 }
 async function publicarTab(){
   const b=$("tabPub");b.disabled=true;b.textContent="Publicando…";
-  if(NO_SITE){try{const novo=mergeTab();await enviar({tabelas:novo});TAB=novo;pend=[];fillEmp();syncUnit();render();renderTabView();toast("Tabelas publicadas para os corretores")}catch(e){toast(e.message);b.disabled=false;b.textContent="Publicar para os corretores"}return}
+  if(NO_SITE){try{const novo=mergeTab();await enviar({tabelas:novo,detalhe:resumoTab(novo)});TAB=novo;pend=[];fillEmp();syncUnit();render();renderTabView();toast("Tabelas publicadas para os corretores")}catch(e){toast(e.message);b.disabled=false;b.textContent="Publicar para os corretores"}return}
   try{const html=pageHtml(mergeTab());if(!html.includes('id="simView"')||!html.includes("function compute(")||html.length<40000)throw{code:"invalid_content"};
     const art=await window.claude.use("artifact");if(!art)throw{code:"not_granted"};
     await art.publish(html);toast("Tabelas publicadas")
@@ -1121,20 +1121,36 @@ function aplicarRemoto(d){
 async function carregarRemoto(){
   try{const r=await fetch(API,{cache:"no-store"});aplicarRemoto(await r.json());fillEmp();syncUnit();render();if(!$("calcView").hidden)cRender();if(!$("tabView").hidden)renderTabView()}catch(e){} // sem resposta, segue com o que veio na página
 }
+function resumoTab(novo){
+  return[...new Set(pend.filter(p=>p.emp&&!p.err).map(p=>p.emp))].map(id=>{const d=difObra(id,novo.obras[id]);
+    const l=[[d.preco,"preço(s) novo(s)"],[d.aval,"avaliação(ões) nova(s)"],[d.sai,"saíram"],[d.entra,"entraram"]].filter(x=>x[0].length).map(x=>x[0].length+" "+x[1]);
+    return empById(id).nome+": "+(l.join(", ")||"sem mudança ou primeira tabela")}).join(" | ");
+}
+const CAMPOS={nome:"nome",risco:"parcelamento máx.",entrega:"entrega",maxMensais:"máx. mensais",maxReforcos:"máx. reforços",sinalMin:"sinal mínimo",obs:"observação"};
+function resumoCond(novo){
+  const v=(k,x)=>k==="risco"||k==="docPct"?+(x*100).toFixed(1)+"%":k==="obs"?'"'+x+'"':x,out=[];
+  if(novo.docPct!==CONF.docPct)out.push("Documentação: "+v("docPct",CONF.docPct)+" → "+v("docPct",novo.docPct));
+  novo.empreendimentos.forEach(e=>{const a=CONF.empreendimentos.find(x=>x.id===e.id);if(!a){out.push("Incluiu "+e.nome);return}
+    Object.keys(CAMPOS).forEach(k=>{if(a[k]!==e[k])out.push(e.nome+", "+CAMPOS[k]+": "+v(k,a[k])+" → "+v(k,e[k]))})});
+  CONF.empreendimentos.forEach(a=>{if(!novo.empreendimentos.some(e=>e.id===a.id))out.push("Removeu "+a.nome)});
+  return out.join(" | ")||"salvou sem mudanças";
+}
 async function enviar(corpo){
   let d;try{d=await(await fetch(API,{method:"POST",body:JSON.stringify({senha,...corpo})})).json()}catch(e){throw new Error("Sem conexão com o serviço. Tente de novo.")}
   if(!d.ok)throw new Error(d.erro||"Não foi possível publicar");
+  return d;
 }
-async function entrar(s){
+async function entrar(s,digitada){
   senha=s;
-  try{await enviar({})}catch(e){senha="";throw e}
+  let d;try{d=await enviar({entrar:!!digitada})}catch(e){senha="";throw e}
   try{sessionStorage.setItem("fluxo-equipe",s)}catch(e){}
   $("hCond").hidden=$("hTab").hidden=false;$("eqForm").hidden=$("eqBtn").hidden=true;
+  return d.nome||"";
 }
 if(NO_SITE){
   $("equipe").hidden=false;
   $("eqBtn").onclick=()=>{$("eqForm").hidden=!$("eqForm").hidden;if(!$("eqForm").hidden)$("eqSenha").focus()};
-  $("eqForm").onsubmit=async ev=>{ev.preventDefault();try{await entrar($("eqSenha").value);$("eqSenha").value="";toast("Acesso liberado: os botões estão no topo");window.scrollTo({top:0,behavior:"smooth"})}catch(e){toast(e.message)}};
+  $("eqForm").onsubmit=async ev=>{ev.preventDefault();try{const nome=await entrar($("eqSenha").value,true);$("eqSenha").value="";toast("Acesso liberado"+(nome?" para "+nome:"")+": os botões estão no topo");window.scrollTo({top:0,behavior:"smooth"})}catch(e){toast(e.message)}};
   let s="";try{s=sessionStorage.getItem("fluxo-equipe")||""}catch(e){}
   if(s)entrar(s).catch(()=>{});
 }
